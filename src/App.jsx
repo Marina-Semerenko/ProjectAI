@@ -1,27 +1,28 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import CharacterCard from './components/CharacterCard.jsx'
+import { fetchCharacters } from './api/characters.js'
 import './App.css'
 
-const API_URL = 'https://rickandmortyapi.com/api/character'
+const SEARCH_DELAY_MS = 300
 
 function App() {
   const [status, setStatus] = useState('loading')
   const [characters, setCharacters] = useState([])
+  const [query, setQuery] = useState('')
+  const [searchedName, setSearchedName] = useState('')
+  const isFirstLoad = useRef(true)
 
   useEffect(() => {
     const controller = new AbortController()
+    const delay = isFirstLoad.current ? 0 : SEARCH_DELAY_MS
+    isFirstLoad.current = false
 
     async function loadCharacters() {
+      setStatus('loading')
       try {
-        const response = await fetch(API_URL, { signal: controller.signal })
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`)
-        }
-        const data = await response.json()
-        if (!Array.isArray(data?.results)) {
-          throw new Error('Unexpected API response: "results" is not an array')
-        }
-        setCharacters(data.results)
+        const results = await fetchCharacters(query, controller.signal)
+        setCharacters(results)
+        setSearchedName(query.trim())
         setStatus('success')
       } catch (error) {
         if (error.name === 'AbortError') return
@@ -30,13 +31,28 @@ function App() {
       }
     }
 
-    loadCharacters()
-    return () => controller.abort()
-  }, [])
+    const timer = setTimeout(loadCharacters, delay)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [query])
 
   return (
     <main className="page">
       <h1>Каталог персонажів</h1>
+
+      <form className="search" role="search" onSubmit={(event) => event.preventDefault()}>
+        <label htmlFor="search">Пошук за ім'ям</label>
+        <input
+          id="search"
+          type="search"
+          placeholder="Наприклад, Rick"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+        />
+      </form>
 
       {status === 'loading' && (
         <div className="loader" role="status">
@@ -51,7 +67,13 @@ function App() {
         </p>
       )}
 
-      {status === 'success' && (
+      {status === 'success' && characters.length === 0 && (
+        <p className="empty" role="status">
+          Нічого не знайдено за запитом «{searchedName}».
+        </p>
+      )}
+
+      {status === 'success' && characters.length > 0 && (
         <ul className="grid">
           {characters.map((character) => (
             <CharacterCard

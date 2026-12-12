@@ -71,3 +71,35 @@
   color: var(--error);
   background: var(--error-bg);
 }
+
+.search {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 400px;
+  margin: 0 0 24px;
+}
+
+.search label {
+  font-weight: 600;
+}
+
+.search input {
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--text);
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.search input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.empty {
+  padding: 64px 0;
+  text-align: center;
+  color: var(--muted);
+}

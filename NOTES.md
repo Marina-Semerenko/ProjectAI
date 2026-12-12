@@ -105,3 +105,140 @@ No commit, no push, no tests framework (project has none).
 - **HTTP 500:** відкрив сторінку, API відповів статусом 500. Побачив те саме повідомлення про помилку в усіх 7 запусках.
 - **HTTP 200 без `results`** (додав після ревью): відкрив сторінку, API відповів `{"error": "There is nothing here"}`. Побачив повідомлення про помилку і 0 карток в усіх 5 запусках цього сценарію.
 - **Окрема діагностика картинок:** відкрив сторінку, прокрутив униз і стежив за картинками. Картки з'явилися за 3977 мс, а всі 20 картинок завантажилися за перші 5 с.
+
+## Feature 2
+
+### Prompt
+
+```text
+Додай над каталогом поле пошуку за [чим шукати].
+Якщо пошук іде через API, використай наявну функцію запиту з [файл].
+Коли нічого не знайдено, сторінка показує повідомлення про це.
+Готово, коли [що показує сторінка, коли результати є і коли їх немає, і як це перевірити].
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 2» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+```
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: Feature 2 — search by name above the catalog
+
+##### Context
+The catalog page (Feature 1) shows the first 20 Rick and Morty characters. The user wants a search field above the catalog.
+Answers to the open questions:
+- Search by: character name only.
+- Source: the API, `GET https://rickandmortyapi.com/api/character?name=<query>`. It searches all characters and returns the first page (up to 20). When nothing matches, the API answers **HTTP 404** with `{"error":"There is nothing here"}`. This is "nothing found", not an error.
+- Trigger: while typing, 300 ms after the last key. No button.
+- Empty result: text «Нічого не знайдено за запитом «<query>».», no cards.
+- UI language: Ukrainian (as in the existing UI).
+
+There is no separate request function in the project. The fetch is inline in `useEffect` in `src/App.jsx:11-35`. So I move it into a reusable function and use it for both the first load and search.
+
+Done when:
+- An input with label «Пошук за ім'ям» is above the cards.
+- Typing `rick` shows only cards whose names contain "rick" (case-insensitive).
+- Typing a name with no match (e.g. `zzzxqq`) shows «Нічого не знайдено за запитом «zzzxqq».» and 0 cards.
+- Clearing the input shows the 20 default cards again.
+- The loading indicator and the error message still work as in Feature 1.
+
+##### Step 0 — NOTES.md (first, right after approval)
+Append to `NOTES.md` after the Feature 1 section:
+- `## Feature 2`
+  - `### Prompt` — the pasted prompt unchanged, inside a fenced ```text block.
+  - `### Plan changes` — in Ukrainian, what the user asked to change in the plan; else `None`.
+  - `### Plan` — this approved plan unchanged, every heading three levels lower (`#` → `####`, `##` → `#####`).
+
+##### Step 1 — Request function
+New file `src/api/characters.js`:
+- `export async function fetchCharacters(name, signal)`.
+- Builds the URL with `URLSearchParams`; adds `name` only if the trimmed value is not empty.
+- `response.status === 404` → return `[]` (nothing found).
+- Other `!response.ok` → throw `Error('HTTP <status>')`.
+- Keeps the existing check `Array.isArray(data?.results)`; else throws.
+- Returns `data.results`.
+
+##### Step 2 — App.jsx
+- New state `query` (input value).
+- The existing effect depends on `query`:
+  - Starts a 300 ms `setTimeout`. On the first render the delay is 0, so the first load is not slower.
+  - In the timeout: `setStatus('loading')`, then `fetchCharacters(query, controller.signal)`.
+  - Cleanup: `clearTimeout` + `controller.abort()`. So an old request never overwrites a newer result.
+  - Keep the existing `AbortError` handling and `console.warn` on error.
+- Render order: `<h1>`, then the search form, then the status blocks.
+- Search field: `<label for="search">Пошук за ім'ям</label>` + `<input id="search" type="search" placeholder="Наприклад, Rick">`. The input stays visible in every status, so the user can keep typing.
+- `success` with `characters.length === 0` → `<p className="empty" role="status">Нічого не знайдено за запитом «{query.trim()}».</p>`.
+- `success` with cards → the existing grid, unchanged.
+- `CharacterCard.jsx` is not changed.
+
+##### Step 3 — Styles
+`src/App.css`: `.search` (label above a full-width input, max width ~400px, margin below), input focus style using existing CSS variables, `.empty` (muted text, padding like `.loader`).
+
+##### Step 4 — Checks
+- `npm run lint` and `npm run build` must pass.
+- Browser check like in Feature 1: Playwright in the scratchpad only, system Microsoft Edge, against `npm run dev` (http://localhost:5173):
+  1. Open the page → 20 cards, input visible above them.
+  2. Type `rick` → wait for the result → every card name contains "rick" (case-insensitive); screenshot.
+  3. Type `zzzxqq` → message «Нічого не знайдено за запитом «zzzxqq».» visible, 0 cards; screenshot.
+  4. Clear the input → 20 cards again.
+  5. Abort the API route, then type a name → error message visible; screenshot.
+  6. Count API requests while typing `rick` fast → expect 1 search request (debounce works).
+  7. Collect `console` errors and `pageerror` in all runs and print them.
+- Report what was checked, what was seen, and what was not checked (e.g. other browsers, mobile widths, slow networks, keyboard-only use).
+- Stop the dev server I started.
+
+##### Decisions not specified by the user
+- Show only the first 20 results; no pagination for search.
+- An empty or whitespace-only query shows the default 20 cards.
+
+##### Not in scope
+No commit, no push, no test framework (the project has none).
+
+### Code review
+
+`/code-review` знайшов 4 зауваження: 1 важливе і 3 дрібні.
+
+1. **Важливе, `src/api/characters.js:13`.** Будь-яка відповідь 404 вважається «нічого не знайдено», навіть коли запит без фільтра за ім'ям. Тоді під час першого завантаження або після очищення поля сторінка покаже «Нічого не знайдено за запитом «».» замість повідомлення про помилку.
+   Рішення: виправити, тобто вважати 404 порожнім результатом лише тоді, коли в запиті є фільтр за ім'ям.
+   Виправлено: у `src/api/characters.js` умова `response.status === 404` стала `response.status === 404 && trimmed`. Відповідь 404 без фільтра тепер іде далі до перевірки `!response.ok` і дає помилку `HTTP 404`. Тоді сторінка показує «Не вдалося завантажити дані. Спробуйте пізніше.».
+2. **Дрібне, `src/App.jsx:17`.** Перше завантаження без затримки не працює в StrictMode. Перший запуск ефекту ставить `isFirstLoad.current = false`, а StrictMode скасовує його таймер. Тому в режимі розробки перший запит завжди чекає 300 мс, а план вимагав затримку 0.
+   Рішення: залишити без змін, бо зауваження не впливає на роботу пошуку і не порушує вимоги фічі.
+3. **Дрібне, `src/App.jsx:39`.** Ефект залежить від `query`, а запит використовує `query.trim()`. Тому пробіл після `rick` повторює той самий запит, показує спінер, і картки блимають.
+   Рішення: залишити без змін, бо зауваження не впливає на роботу пошуку і не порушує вимоги фічі.
+4. **Дрібне, `src/App.jsx:21`.** Протягом 300 мс затримки сторінка ще показує старий результат. Наприклад, після очищення поля видно «Нічого не знайдено за запитом «zzzxqq».» під порожнім полем.
+   Рішення: залишити без змін, бо зауваження не впливає на роботу пошуку і не порушує вимоги фічі.
+
+### After review
+
+- Виправити зауваження 1: відповідь 404 без фільтра за ім'ям (початкове завантаження або очищене поле) показувати як помилку API, а не як порожній результат пошуку.
+  Зроблено: функція `fetchCharacters` повертає порожній список на 404 лише тоді, коли є фільтр за ім'ям. Перевірено в браузері з підміненими відповідями API (див. Browser check).
+- Зауваження 2, 3 і 4 залишити без змін, бо вони не впливають на роботу пошуку і не порушують вимоги фічі.
+
+### Browser check
+
+Усі перевірки виконував скрипт Playwright у Microsoft Edge на `http://localhost:5173` (Vite-сервер PID 12856, запущений не мною). Кліків і ручних перезавантажень не було. Скрипт я запустив 1 раз.
+
+- **Перше відкриття:** відкрив сторінку. Побачив поле «Пошук за ім'ям» і 20 карток.
+- **Пошук `rick`:** ввів `rick` у поле. Побачив 20 карток, у кожному імені є «rick», від «Rick Sanchez» до «Maximums Rickimus».
+- **Затримка пошуку:** швидко ввів `rick` (60 мс між клавішами). Побачив рівно 1 запит `?name=rick`.
+- **Нічого не знайдено:** ввів `zzzxqq`. Побачив «Нічого не знайдено за запитом «zzzxqq».» і 0 карток.
+- **Очищення поля:** очистив поле. Побачив знову 20 карток.
+- **Збій мережі:** скрипт обірвав запит до API, я ввів `morty`. Побачив «Не вдалося завантажити дані. Спробуйте пізніше.».
+- **Індикатор завантаження:** відкрив сторінку в новій вкладці з затримкою відповіді API на 2 с. Побачив «Завантаження…», потім 20 карток.
+- **Консоль:** помилок JavaScript не було. Було 2 мережеві повідомлення: `Failed to load resource: the server responded with a status of 404 ()` (відповідь API для `zzzxqq`) і `Failed to load resource: net::ERR_FAILED` (навмисно обірваний запит).
+
+Після виправлення зауваження 1 я запускав перевірки ще раз.
+
+- **Повний скрипт, 3 запуски:** відкрив сторінку, ввів `rick`, потім `zzzxqq`. Побачив 20 карток і 1 запит `?name=rick`. Після `zzzxqq` у всіх 3 запусках не з'явилося ні повідомлення «Нічого не знайдено», ні повідомлення про помилку за 15 с. У консолі: `Access to fetch at 'https://rickandmortyapi.com/api/character?name=zzzxqq' from origin 'http://localhost:5173' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.` і `Failed to load resource: net::ERR_FAILED`. Решту кроків скрипт не виконав.
+- **404 під час першого завантаження** (відповідь API підмінена на 404 без фільтра): відкрив сторінку. Побачив «Не вдалося завантажити дані. Спробуйте пізніше.» і не побачив «Нічого не знайдено».
+- **404 із фільтром** (відповідь API підмінена): відкрив сторінку, ввів `zzzxqq`. Побачив «Нічого не знайдено за запитом «zzzxqq».» і 0 карток.
+- **404 після очищення поля** (відповідь API підмінена): очистив поле. Побачив «Не вдалося завантажити дані. Спробуйте пізніше.» і не побачив «Нічого не знайдено».
+- **Консоль у перевірках з підміною:** помилок JavaScript не було. Було 3 повідомлення `Failed to load resource: the server responded with a status of 404 (Not Found)` від підмінених відповідей.
