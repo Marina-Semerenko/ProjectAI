@@ -242,3 +242,95 @@ No commit, no push, no test framework (the project has none).
 - **404 із фільтром** (відповідь API підмінена): відкрив сторінку, ввів `zzzxqq`. Побачив «Нічого не знайдено за запитом «zzzxqq».» і 0 карток.
 - **404 після очищення поля** (відповідь API підмінена): очистив поле. Побачив «Не вдалося завантажити дані. Спробуйте пізніше.» і не побачив «Нічого не знайдено».
 - **Консоль у перевірках з підміною:** помилок JavaScript не було. Було 3 повідомлення `Failed to load resource: the server responded with a status of 404 (Not Found)` від підмінених відповідей.
+
+## Feature 3
+
+### Prompt
+
+```text
+Додай перемикач світлої і темної теми.
+Вибрана тема зберігається після перезавантаження сторінки.
+Готово, коли у світлій темі фон сторінки світлий із темним текстом, у темній темі фон сторінки та карток темний зі світлим читабельним текстом, перемикач змінює оформлення без перезавантаження, а після оновлення сторінки (F5) вибрана тема зберігається — перевір це у браузері.
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 3» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+```
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: Feature 3 — light/dark theme toggle
+
+##### Context
+The catalog (Features 1–2) has light colors in `:root` and dark colors in `@media (prefers-color-scheme: dark)` in `src/index.css`. The user cannot choose the theme. The user wants a toggle, and the choice must survive a reload.
+Answers to the open questions:
+- First visit (no saved choice): follow the system setting (`prefers-color-scheme`).
+- Toggle: a button with text to the right of the page heading. Two states only: light and dark.
+- UI language: Ukrainian (as in the existing UI).
+
+Done when:
+- Light theme: light page background, dark text.
+- Dark theme: dark page and card backgrounds, light readable text.
+- The button changes the theme without a page reload.
+- After F5 the chosen theme stays.
+
+##### Step 0 — NOTES.md (first, right after approval)
+Append to `NOTES.md` after the Feature 2 section:
+- `## Feature 3`
+  - `### Prompt` — the pasted prompt unchanged, inside a fenced ```text block.
+  - `### Plan changes` — in Ukrainian, what the user asked to change in the plan; else `None`.
+  - `### Plan` — this approved plan unchanged, every heading three levels lower (`#` → `####`, `##` → `#####`).
+
+##### Step 1 — CSS variables by attribute
+`src/index.css`:
+- Keep the light variables in `:root`; set `color-scheme: light`.
+- Move the dark variables from `@media (prefers-color-scheme: dark)` to `:root[data-theme='dark']`, with `color-scheme: dark`. Remove the media query (the system preference is now read in JS, Step 2).
+- Colors stay the same as now. The existing dark palette already gives a dark page (`#0d1117`), dark cards (`#161b22`) and light text (`#e6edf3`).
+
+##### Step 2 — Set the theme before the first paint
+`index.html`: a small inline `<script>` in `<head>`:
+- Reads `localStorage.getItem('theme')`. If it is `light` or `dark`, uses it; else uses `matchMedia('(prefers-color-scheme: dark)')`.
+- Sets `document.documentElement.dataset.theme`.
+- Wrapped in `try/catch` (localStorage can throw, e.g. when storage is blocked); fallback is light.
+This prevents a flash of the wrong theme after F5.
+
+##### Step 3 — Toggle component
+New file `src/components/ThemeToggle.jsx`:
+- State `theme`, initial value from `document.documentElement.dataset.theme` (set in Step 2).
+- On click: switch `light` ↔ `dark`, set `document.documentElement.dataset.theme`, save to `localStorage` key `theme` (in `try/catch`).
+- `<button type="button" className="theme-toggle">`. Text shows the theme it switches to: «🌙 Темна тема» in light, «☀️ Світла тема» in dark. The emoji is in `<span aria-hidden="true">`.
+- The saved value is written only on click. Without a click, the page keeps following the system.
+
+`src/App.jsx`: wrap `<h1>` and `<ThemeToggle />` in `<header className="page__header">`. No other changes.
+
+##### Step 4 — Styles
+`src/App.css`:
+- `.page__header`: flex, `justify-content: space-between`, `align-items: center`, `gap`, wrap on narrow screens, margin below (move the `h1` bottom margin here).
+- `.theme-toggle`: uses existing variables (`--text`, `--card-bg`, `--border`), rounded border, `cursor: pointer`, focus outline with `--accent` like `.search input:focus`.
+
+##### Step 5 — Checks
+- `npm run lint` and `npm run build` must pass.
+- Browser check like in Features 1–2: Playwright in the scratchpad only, system Microsoft Edge, against `npm run dev` (http://localhost:5173):
+  1. New context with `colorScheme: 'light'`, empty storage → `data-theme="light"`; computed `body`/`:root` background is light and text is dark; screenshot.
+  2. Click the button → no navigation (a marker set on `window` before the click still exists) → `data-theme="dark"`; page background and `.card` background are dark, card name text is light; text/background contrast ratio ≥ 4.5 (computed in the script); `localStorage.theme === 'dark'`; screenshot.
+  3. `page.reload()` (same as F5) → still `data-theme="dark"`, dark colors, button text «☀️ Світла тема»; screenshot.
+  4. Click again → light; reload → still light.
+  5. New context with `colorScheme: 'dark'`, empty storage → dark theme by default.
+  6. Collect `console` errors and `pageerror` in all runs and print them.
+- Report what was checked, what was seen, and what was not checked (e.g. other browsers, a real F5 key press instead of `reload()`, mobile widths, blocked localStorage).
+- Stop the dev server I started.
+
+##### Decisions not specified by the user
+- The button text names the theme it switches to, not the current one.
+- While there is no saved choice, the page follows the system setting at load time only; it does not react live to a system theme change.
+- localStorage key: `theme`.
+
+##### Not in scope
+No commit, no push, no test framework (the project has none).

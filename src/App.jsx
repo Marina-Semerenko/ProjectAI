@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import CharacterCard from './components/CharacterCard.jsx'
+import ThemeToggle from './components/ThemeToggle.jsx'
 import { fetchCharacters } from './api/characters.js'
 import './App.css'
 
@@ -40,7 +41,10 @@ function App() {
 
   return (
     <main className="page">
-      <h1>Каталог персонажів</h1>
+      <header className="page__header">
+        <h1>Каталог персонажів</h1>
+        <ThemeToggle />
+      </header>
 
       <form className="search" role="search" onSubmit={(event) => event.preventDefault()}>
         <label htmlFor="search">Пошук за ім'ям</label>
