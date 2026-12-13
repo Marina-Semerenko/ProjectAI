@@ -334,3 +334,110 @@ New file `src/components/ThemeToggle.jsx`:
 
 ##### Not in scope
 No commit, no push, no test framework (the project has none).
+
+## Feature 4
+
+### Prompt
+
+```text
+Зроби так, щоб клік на картку персонажа відкривав модальне вікно з докладнішими даними: збільшене зображення, ім'я, статус, вид, стать, походження (origin.name), поточна локація (location.name) та кількість епізодів.
+Якщо якесь із полів у даних персонажа порожнє або відсутнє, не показуй порожнє поле.
+Візьми за зразок стилістику та змінні теми з src/App.css та src/index.css, щоб модальне вікно коректно відображалося і у світлій, і в темній темі.
+Вікно має закриватися кнопкою закриття, натисканням клавіші Esc та кліком поза межами вікна.
+Готово, коли клік на картку відкриває модальне вікно з усіма заповненими полями без порожніх значень, воно коректно виглядає в обох темах і закривається усіма трьома способами (кнопкою, клавішею Esc і кліком по фону) — перевір це у браузері.
+Перевір результат у браузері: покажи, що перевірив, що побачив і чого не перевірив.
+Якщо в консолі є помилки, наведи їх.
+Перед планом спитай мене про все, що незрозуміло.
+Після затвердження плану спершу створи в NOTES.md розділ «Feature 4» з підрозділами Prompt, Plan changes і Plan.
+У Prompt встав цей промпт без змін.
+У Plan changes перелічи українською, що я просив змінити в плані, або напиши None.
+У Plan встав затверджений план без змін, тільки зроби його заголовки на три рівні нижчими.
+```
+
+### Plan changes
+
+None
+
+### Plan
+
+#### Plan: Feature 4 — character details modal
+
+##### Context
+The catalog (Features 1–3) shows cards with image and name only. The user wants a click on a card to open a modal with more data: a larger image, name, status, species, gender, origin (`origin.name`), current location (`location.name`) and episode count.
+The list response from `fetchCharacters` (`src/api/characters.js`) already holds all these fields, so no new request is needed.
+Answers to the open questions:
+- The value `"unknown"` is real data: show it. Hide only fields that are missing, `null`, or an empty / whitespace-only string (and an empty `episode` array).
+- Values are shown as the API gives them (English). Field labels are Ukrainian (as in the existing UI).
+- The API image is 300×300. "Larger image" means it is displayed bigger than on the card (up to ~300px wide in the modal). A higher-resolution image does not exist in the API.
+
+Done when:
+- A click on a card opens the modal with all filled fields and no empty rows.
+- The modal looks correct in the light and the dark theme.
+- The modal closes by the close button, by Esc, and by a click on the backdrop.
+
+##### Step 0 — NOTES.md (first, right after approval)
+Append to `NOTES.md` after the Feature 3 section:
+- `## Feature 4`
+  - `### Prompt` — the pasted prompt unchanged, inside a fenced ```text block.
+  - `### Plan changes` — in Ukrainian, what the user asked to change in the plan; else `None`.
+  - `### Plan` — this approved plan unchanged, every heading three levels lower (`#` → `####`, `##` → `#####`).
+
+##### Step 1 — Clickable card
+`src/components/CharacterCard.jsx`:
+- New prop `onSelect`.
+- Inside `<li className="card">`, wrap the image and name in `<button type="button" className="card__button" onClick={onSelect}>`. A button gives keyboard access (Enter/Space) for free.
+- `<h2>` cannot be inside `<button>` (invalid HTML). So the name becomes `<span className="card__name">`. The visual style stays the same.
+
+##### Step 2 — Modal component
+New file `src/components/CharacterModal.jsx`, props `character`, `onClose`:
+- Uses the native `<dialog>` with `showModal()` in a `useEffect` (via `useRef`). This gives the backdrop, focus inside the dialog, and Esc handling from the browser.
+- Esc: listen to the dialog `close` event → call `onClose`. (`cancel` leads to `close`.)
+- Close button: `<button type="button" className="modal__close" aria-label="Закрити">×</button>` → `dialog.close()`.
+- Backdrop click: `onClick` on `<dialog>`; if `event.target === dialog` (the click hit the dialog box itself, not its content) → close. The dialog has `padding: 0` and an inner wrapper with the padding, so clicks inside the content never hit the dialog element.
+- Content:
+  - `<img>` with `src`, `alt={name}`, `width="300" height="300"`.
+  - `<h2 id="modal-title">{name}</h2>`; dialog has `aria-labelledby="modal-title"`.
+  - `<dl>` with rows built from a list `[label, value]`, filtered by a helper `hasValue(value)` (not `null`/`undefined`, and not an empty trimmed string):
+    - «Статус» → `status`
+    - «Вид» → `species`
+    - «Стать» → `gender`
+    - «Походження» → `origin?.name`
+    - «Поточна локація» → `location?.name`
+    - «Кількість епізодів» → `episode.length`, only if `Array.isArray(episode) && episode.length > 0`.
+  - Image and name are also shown only if present.
+
+##### Step 3 — App.jsx
+- New state `selected` (character object or `null`).
+- Pass `onSelect={() => setSelected(character)}` to each `CharacterCard`.
+- Render `{selected && <CharacterModal character={selected} onClose={() => setSelected(null)} />}` at the end of `<main>`.
+- No other changes.
+
+##### Step 4 — Styles
+`src/App.css`, only existing theme variables from `src/index.css` (`--text`, `--muted`, `--bg`, `--card-bg`, `--border`, `--accent`):
+- `.card__button`: reset button styles (`display: block`, `width: 100%`, no border/background, `padding: 0`, `font: inherit`, `color: inherit`, `text-align: left`, `cursor: pointer`); `:focus-visible` outline with `--accent` like `.theme-toggle`. Card hover: `border-color: var(--accent)`.
+- `.card__name`: add `display: block` (span instead of h2).
+- `.modal` (`<dialog>`): `padding: 0`, `max-width: min(420px, 92vw)`, `border: 1px solid var(--border)`, `border-radius: 12px`, `background: var(--card-bg)`, `color: var(--text)`.
+- `.modal::backdrop`: semi-transparent black (`rgb(0 0 0 / 0.6)`), works in both themes.
+- `.modal__body` (padding), `.modal__image` (`width: 100%`, `max-width: 300px`, centered, rounded), `.modal__close` (top-right, styled like `.theme-toggle`), `dl` as a two-column grid, `dt` in `--muted`.
+
+##### Step 5 — Checks
+- `npm run lint` and `npm run build` must pass.
+- Browser check like in Features 1–3: Playwright in the scratchpad only, system Microsoft Edge, against `npm run dev` (http://localhost:5173). Reuse a running dev server if one is there.
+  1. Open the page, click the first card (Rick Sanchez) → dialog open; name, image (`naturalWidth > 0`), and all 6 rows with non-empty values; screenshot in the light theme.
+  2. Close button → dialog closed.
+  3. Open again → `Escape` → dialog closed.
+  4. Open again → click on the backdrop (a point outside the dialog box) → dialog closed. Also click inside the content → dialog stays open.
+  5. Switch to the dark theme → open the modal → dialog background is `--card-bg` dark, text light, contrast ≥ 4.5; screenshot.
+  6. Empty fields: mock the API with a character that has `type: ''`, `species: ''`, `origin: { name: '' }`, no `location`, `episode: []` → those rows are absent; no row with an empty value.
+  7. Check that keyboard Enter on a focused card opens the modal.
+  8. Collect `console` errors and `pageerror` in all runs and print them.
+- Report what was checked, what was seen, and what was not checked (e.g. other browsers, mobile widths, screen readers, real mouse vs scripted clicks).
+- Stop the dev server only if I started it.
+
+##### Decisions not specified by the user
+- Native `<dialog>` instead of a custom overlay: built-in Esc, backdrop and focus handling, no new dependency.
+- The card name changes from `<h2>` to `<span>` inside a `<button>`, for valid HTML and keyboard access.
+- `episode` count row is hidden when the array is empty (0 episodes counts as "empty").
+
+##### Not in scope
+No commit, no push, no test framework (the project has none).

@@ -25,7 +25,15 @@ function ThemeToggle() {
       aria-pressed={theme === 'dark'}
       onClick={handleClick}
     >
-      <span aria-hidden="true">🌙</span> Темна тема
+      {theme === 'dark' ? (
+        <>
+          <span aria-hidden="true">☀️</span> Світла тема
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true">🌙</span> Темна тема
+        </>
+      )}
     </button>
   )
 }

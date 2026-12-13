@@ -1,15 +1,17 @@
-function CharacterCard({ name, image }) {
+function CharacterCard({ name, image, onSelect }) {
   return (
     <li className="card">
-      <img
-        className="card__image"
-        src={image}
-        alt={name}
-        width="300"
-        height="300"
-        loading="lazy"
-      />
-      <h2 className="card__name">{name}</h2>
+      <button type="button" className="card__button" onClick={onSelect}>
+        <img
+          className="card__image"
+          src={image}
+          alt=""
+          width="300"
+          height="300"
+          loading="lazy"
+        />
+        <span className="card__name">{name}</span>
+      </button>
     </li>
   )
 }

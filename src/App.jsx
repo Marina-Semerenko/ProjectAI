@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import CharacterCard from './components/CharacterCard.jsx'
+import CharacterModal from './components/CharacterModal.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { fetchCharacters } from './api/characters.js'
 import './App.css'
@@ -11,6 +12,7 @@ function App() {
   const [characters, setCharacters] = useState([])
   const [query, setQuery] = useState('')
   const [searchedName, setSearchedName] = useState('')
+  const [selected, setSelected] = useState(null)
   const isFirstLoad = useRef(true)
 
   useEffect(() => {
@@ -84,9 +86,14 @@ function App() {
               key={character.id}
               name={character.name}
               image={character.image}
+              onSelect={() => setSelected(character)}
             />
           ))}
         </ul>
+      )}
+
+      {selected && (
+        <CharacterModal character={selected} onClose={() => setSelected(null)} />
       )}
     </main>
   )
